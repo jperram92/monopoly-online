@@ -76,6 +76,16 @@ class MonopolyClient {
             this.gameState = data.gameState;
             this.updateGameUI();
             this.showDiceResult(data.dice, data.specialActions);
+            
+            // Add system message to chat
+            const playerName = this.gameState.players.find(p => p.id === data.playerId)?.name || 'Player';
+            this.addSystemMessage(`🎲 ${playerName} rolled ${data.dice[0]} + ${data.dice[1]} = ${data.dice[0] + data.dice[1]}`);
+            
+            if (data.specialActions && data.specialActions.length > 0) {
+                data.specialActions.forEach(action => {
+                    this.addSystemMessage(action);
+                });
+            }
         });
 
         this.socket.on('turnEnded', (data) => {
@@ -87,6 +97,9 @@ class MonopolyClient {
             this.gameState = data.gameState;
             this.updateGameUI();
             this.showMessage(data.result.message, 'success');
+            
+            // Add system message to chat
+            this.addSystemMessage(`🏠 ${data.result.message}`);
         });
 
         this.socket.on('newChatMessage', (message) => {
@@ -203,12 +216,33 @@ class MonopolyClient {
         const board = document.getElementById('monopolyBoard');
         board.innerHTML = '';
         
+        // Add Monopoly logo to center
+        const centerLogo = document.createElement('div');
+        centerLogo.className = 'board-center';
+        centerLogo.innerHTML = `
+            <div class="monopoly-logo">
+                <h2>MONOPOLY</h2>
+                <div class="subtitle">The Fast-Dealing<br>Property Trading Game</div>
+            </div>
+        `;
+        centerLogo.style.gridArea = '2 / 2 / 11 / 11';
+        board.appendChild(centerLogo);
+        
         // Create board layout (11x11 grid)
         const positions = this.getBoardPositions();
         
         this.gameState.board.forEach((space, index) => {
             const spaceDiv = document.createElement('div');
-            spaceDiv.className = `board-space ${space.type}`;
+            let spaceClasses = `board-space ${space.type}`;
+            
+            // Add specific class for railroads and utilities
+            if (space.type === 'railroad') {
+                spaceClasses += ' railroad';
+            } else if (space.type === 'utility') {
+                spaceClasses += ' utility';
+            }
+            
+            spaceDiv.className = spaceClasses;
             spaceDiv.style.gridArea = positions[index];
             spaceDiv.dataset.position = index;
             
@@ -227,6 +261,7 @@ class MonopolyClient {
             spaceDiv.innerHTML = `
                 <div class="space-name">${space.name}</div>
                 ${space.price ? `<div class="space-price">$${space.price}</div>` : ''}
+                ${space.type === 'tax' ? `<div class="space-price">$${space.amount}</div>` : ''}
             `;
             
             spaceDiv.addEventListener('click', () => this.showPropertyInfo(space));
@@ -305,8 +340,9 @@ class MonopolyClient {
         if (isMyTurn && currentPlayer) {
             const currentSpace = this.gameState.board[currentPlayer.position];
             const canBuy = currentSpace && 
-                          currentSpace.type === 'property' && 
+                          (currentSpace.type === 'property' || currentSpace.type === 'railroad' || currentSpace.type === 'utility') && 
                           !currentSpace.owner && 
+                          currentSpace.price && 
                           currentPlayer.money >= currentSpace.price;
             buyPropertyBtn.disabled = !canBuy;
         } else {
@@ -373,15 +409,39 @@ class MonopolyClient {
         const messageDiv = document.createElement('div');
         messageDiv.className = 'chat-message';
         
-        const time = new Date(message.timestamp).toLocaleTimeString();
+        const time = new Date(message.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
         messageDiv.innerHTML = `
-            <span class="sender">${message.playerName}</span>
-            <span class="time">${time}</span>
+            <div class="chat-message-header">
+                <span class="sender">${message.playerName}</span>
+                <span class="time">${time}</span>
+            </div>
             <div class="message-text">${message.message}</div>
         `;
         
         chatMessages.appendChild(messageDiv);
         chatMessages.scrollTop = chatMessages.scrollHeight;
+        
+        // Auto-scroll animation
+        messageDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+
+    addSystemMessage(message) {
+        const chatMessages = document.getElementById('chatMessages');
+        const messageDiv = document.createElement('div');
+        messageDiv.className = 'chat-message system-message';
+        
+        const time = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+        messageDiv.innerHTML = `
+            <div class="chat-message-header">
+                <span class="sender">System</span>
+                <span class="time">${time}</span>
+            </div>
+            <div class="message-text">${message}</div>
+        `;
+        
+        chatMessages.appendChild(messageDiv);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+        messageDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
 
     showMessage(text, type = 'info') {

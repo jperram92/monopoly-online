@@ -57,7 +57,8 @@ class GameUtils {
 
   static canBuyProperty(player, property) {
     return !property.owner && 
-           property.type === 'property' && 
+           (property.type === 'property' || property.type === 'railroad' || property.type === 'utility') && 
+           property.price && 
            player.money >= property.price;
   }
 
@@ -97,8 +98,11 @@ class GameUtils {
         break;
         
       case 'card':
-        // Simplified - in a full implementation, this would draw from card decks
-        actions.push(`${player.name} drew a ${space.name} card`);
+        const cardResult = this.drawCard(player, space.name, gameState);
+        actions.push(cardResult.message);
+        if (cardResult.actions) {
+          actions.push(...cardResult.actions);
+        }
         break;
     }
     
@@ -128,6 +132,77 @@ class GameUtils {
       properties: playerProperties.length,
       netWorth,
       position: player.position
+    };
+  }
+
+  static drawCard(player, cardType, gameState) {
+    const chanceCards = [
+      { text: "Advance to GO (Collect $200)", action: () => { player.position = 0; player.money += 200; } },
+      { text: "Advance to Illinois Avenue", action: () => { player.position = 24; } },
+      { text: "Advance to St. Charles Place", action: () => { player.position = 11; } },
+      { text: "Advance token to nearest Utility", action: () => { 
+        const utilities = [12, 28];
+        const nearest = utilities.find(pos => pos > player.position) || utilities[0];
+        player.position = nearest;
+      }},
+      { text: "Advance token to nearest Railroad", action: () => { 
+        const railroads = [5, 15, 25, 35];
+        const nearest = railroads.find(pos => pos > player.position) || railroads[0];
+        player.position = nearest;
+      }},
+      { text: "Bank pays you dividend of $50", action: () => { player.money += 50; } },
+      { text: "Get Out of Jail Free", action: () => { /* Implement get out of jail card */ } },
+      { text: "Go Back 3 Spaces", action: () => { player.position = Math.max(0, player.position - 3); } },
+      { text: "Go to Jail", action: () => { player.position = 10; player.inJail = true; } },
+      { text: "Pay poor tax of $15", action: () => { player.money = Math.max(0, player.money - 15); } },
+      { text: "Take a trip to Reading Railroad", action: () => { player.position = 5; } },
+      { text: "Take a walk on the Boardwalk", action: () => { player.position = 39; } },
+      { text: "You have been elected Chairman of the Board. Pay each player $50", action: () => {
+        gameState.players.forEach(p => {
+          if (p.id !== player.id) {
+            p.money += 50;
+            player.money = Math.max(0, player.money - 50);
+          }
+        });
+      }},
+      { text: "Your building loan matures. Collect $150", action: () => { player.money += 150; } },
+      { text: "You have won a crossword competition. Collect $100", action: () => { player.money += 100; } }
+    ];
+
+    const communityChestCards = [
+      { text: "Advance to GO (Collect $200)", action: () => { player.position = 0; player.money += 200; } },
+      { text: "Bank error in your favor. Collect $200", action: () => { player.money += 200; } },
+      { text: "Doctor's fee. Pay $50", action: () => { player.money = Math.max(0, player.money - 50); } },
+      { text: "From sale of stock you get $50", action: () => { player.money += 50; } },
+      { text: "Get Out of Jail Free", action: () => { /* Implement get out of jail card */ } },
+      { text: "Go to Jail", action: () => { player.position = 10; player.inJail = true; } },
+      { text: "Holiday fund matures. Receive $100", action: () => { player.money += 100; } },
+      { text: "Income tax refund. Collect $20", action: () => { player.money += 20; } },
+      { text: "It is your birthday. Collect $10 from every player", action: () => {
+        gameState.players.forEach(p => {
+          if (p.id !== player.id) {
+            p.money = Math.max(0, p.money - 10);
+            player.money += 10;
+          }
+        });
+      }},
+      { text: "Life insurance matures. Collect $100", action: () => { player.money += 100; } },
+      { text: "Pay hospital fees of $100", action: () => { player.money = Math.max(0, player.money - 100); } },
+      { text: "Pay school fees of $50", action: () => { player.money = Math.max(0, player.money - 50); } },
+      { text: "Receive $25 consultancy fee", action: () => { player.money += 25; } },
+      { text: "You have won second prize in a beauty contest. Collect $10", action: () => { player.money += 10; } },
+      { text: "You inherit $100", action: () => { player.money += 100; } }
+    ];
+
+    const cards = cardType === "Chance" ? chanceCards : communityChestCards;
+    const card = cards[Math.floor(Math.random() * cards.length)];
+    
+    // Execute the card action
+    card.action();
+    
+    return {
+      message: `${player.name} drew: "${card.text}"`,
+      actions: []
     };
   }
 }

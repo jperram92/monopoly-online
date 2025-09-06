@@ -122,6 +122,7 @@ class GameState {
 
   nextTurn() {
     this.currentPlayerIndex = (this.currentPlayerIndex + 1) % this.players.length;
+    this.lastRoll = null; // Reset roll state for next player
   }
 
   addChatMessage(playerId, message) {
